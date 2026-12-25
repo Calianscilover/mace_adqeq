@@ -1,9 +1,10 @@
-
+from .qeq import JAXQEqModel, QEqParameterPredictor, QEqParameters, QEqResult
 from .calculator import MACEJAXQEqCalculator
-from .qeq import JAXQEqModel, QEqResult
 
 __all__ = [
     "JAXQEqModel",
     "MACEJAXQEqCalculator",
+    "QEqParameterPredictor",
+    "QEqParameters",
     "QEqResult",
 ]

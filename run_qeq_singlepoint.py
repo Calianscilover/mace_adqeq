@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the independent JAX-QEq model without loading MACE."""
+"""Evaluate S3-R QEq without the short-range MACE potential."""
 
 from __future__ import annotations
 
@@ -9,22 +9,20 @@ from pathlib import Path
 import numpy as np
 from ase.io import read, write
 
-from mace_adqeq import JAXQEqModel
+from mace_adqeq import JAXQEqModel, QEqParameterPredictor
 
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--structure", default="../STRU-2.pdb")
-    parser.add_argument(
-        "--qeq-params",
-        required=True,
-    )
-    parser.add_argument(
-        "--qeq-config",
-        required=True,
-    )
+    parser.add_argument("--qeq-params", required=True)
+    parser.add_argument("--qeq-config", required=True)
+    parser.add_argument("--qeq-mace-model", help="Frozen MACE used to train the QEq readout")
+    parser.add_argument("--mace-device", default="cuda")
+    parser.add_argument("--mace-dtype", choices=("float32", "float64"), default="float32")
+    parser.add_argument("--dipole-axis", type=int, choices=(0, 1, 2), default=2)
+    parser.add_argument("--bulk", action="store_true", help="Disable slab dipole correction")
     parser.add_argument("--total-charge", type=float, required=True)
-    parser.add_argument("--dipole-axis", type=int, choices=(0, 1, 2), default=1)
     parser.add_argument("--report-first", type=int, default=93)
     parser.add_argument("--output", default="qeq_singlepoint.extxyz")
     return parser.parse_args()
@@ -33,12 +31,24 @@ def parse_args():
 def main():
     args = parse_args()
     atoms = read(args.structure)
-    model = JAXQEqModel(
+    predictor = QEqParameterPredictor(
         args.qeq_params,
         args.qeq_config,
-        dipole_axis=args.dipole_axis,
+        mace_model_path=args.qeq_mace_model,
+        mace_device=args.mace_device,
+        mace_default_dtype=args.mace_dtype,
     )
-    result = model.calculate(atoms, total_charge=args.total_charge)
+    config = predictor.config["qeq"]
+    model = JAXQEqModel(
+        cutoff=config["cutoff"],
+        pme_grid=config["pme_grid"],
+        jitter=config["jitter"],
+        solver_mode="matrix",
+        const_potential=False,
+        dipole_axis=args.dipole_axis,
+        use_dipole_correction=not args.bulk,
+    )
+    result = model.calculate(atoms, predictor=predictor, total_charge=args.total_charge)
 
     atoms.arrays["qeq_charges"] = result.charges
     atoms.arrays["qeq_forces"] = result.forces

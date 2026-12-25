@@ -16,24 +16,14 @@ def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--structure", default="../STRU-2.pdb")
     parser.add_argument("--mace-model", default="../interface.model")
-    parser.add_argument(
-        "--qeq-params",
-        required=True,
-    )
-    parser.add_argument(
-        "--qeq-config",
-        required=True,
-    )
-    parser.add_argument("--total-charge", type=float, required=True)
+    parser.add_argument("--qeq-params", required=True)
+    parser.add_argument("--qeq-config", required=True)
+    parser.add_argument("--qeq-mace-model", help="Frozen MACE used to train the QEq readout")
     parser.add_argument("--mace-device", default="cuda")
-    parser.add_argument("--mace-dtype", default="float32")
-    parser.add_argument(
-        "--dipole-axis",
-        type=int,
-        choices=(0, 1, 2),
-        default=1,
-        help="Axis used by the checkpoint's slab dipole correction (training code used 1).",
-    )
+    parser.add_argument("--mace-dtype", choices=("float32", "float64"), default="float32")
+    parser.add_argument("--dipole-axis", type=int, choices=(0, 1, 2), default=2)
+    parser.add_argument("--bulk", action="store_true", help="Disable slab dipole correction")
+    parser.add_argument("--total-charge", type=float, required=True)
     parser.add_argument("--output", default="combined_singlepoint.extxyz")
     return parser.parse_args()
 
@@ -46,9 +36,13 @@ def main():
         mace_model_path=args.mace_model,
         qeq_params_path=args.qeq_params,
         qeq_config_path=args.qeq_config,
+        qeq_mace_model_path=args.qeq_mace_model,
         mace_device=args.mace_device,
         mace_default_dtype=args.mace_dtype,
-        qeq_options={"dipole_axis": args.dipole_axis},
+        qeq_options={
+            "dipole_axis": args.dipole_axis,
+            "use_dipole_correction": not args.bulk,
+        },
     )
 
     energy = atoms.get_potential_energy()

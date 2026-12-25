@@ -18,8 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
 STRUCTURE = DATA / "STRU-2.pdb"
 MACE_MODEL = DATA / "interface.model"
-QEQ_PARAMS = DATA / "qeq_multihead_params.msgpack"
-QEQ_CONFIG = DATA / "qeq_multihead_config.json"
+QEQ_MACE = DATA / "mace.model"
+QEQ_PARAMS = DATA / "qeq_mace_S3_best_params.msgpack"
+QEQ_CONFIG = DATA / "qeq_mace_S3_best_config.json"
 
 TOTAL_CHARGE = float(os.environ.get("MACE_ADQEQ_TOTAL_CHARGE", "0.0"))
 MAX_PAIRS = int(os.environ.get("MACE_ADQEQ_MAX_PAIRS", "0"))
@@ -45,7 +46,7 @@ def _assert_cuda_backends() -> None:
 
 
 def _assert_data_files() -> None:
-    for path in (STRUCTURE, MACE_MODEL, QEQ_PARAMS, QEQ_CONFIG):
+    for path in (STRUCTURE, MACE_MODEL, QEQ_MACE, QEQ_PARAMS, QEQ_CONFIG):
         assert path.is_file(), f"Required integration-test file is missing: {path}"
         assert path.stat().st_size > 0, f"Integration-test file is empty: {path}"
 
@@ -125,6 +126,7 @@ def test_real_cuda_calculator_and_hybrid_charge_solver():
 
     atoms.calc = MACEJAXQEqCalculator(
         mace_model_path=MACE_MODEL,
+        qeq_mace_model_path=QEQ_MACE,
         qeq_params_path=QEQ_PARAMS,
         qeq_config_path=QEQ_CONFIG,
         mace_device="cuda",
@@ -151,7 +153,7 @@ def test_real_cuda_calculator_and_hybrid_charge_solver():
 
     charge_list_id = id(atoms.calc.qeq_model.charge_list)
 
-    # Next MD-like frame: reuse the previous charges as the projected-LBFGS
+    # Next MD-like frame: reuse the previous charges as the projected-CG
     # initial state. The small displacement forces ASE to recalculate.
     atoms.positions[0, 0] += 1.0e-3
     second_energy = atoms.get_potential_energy()
@@ -163,7 +165,7 @@ def test_real_cuda_calculator_and_hybrid_charge_solver():
 
     results = atoms.calc.results
     assert results["qeq_solver"] == "projected_gradient", (
-        "The second frame did not converge with projected LBFGS; "
+        "The second frame did not converge with projected CG; "
         f"solver={results['qeq_solver']!r}, "
         f"iterations={results['qeq_pg_iterations']!r}, "
         f"error={results['qeq_pg_error']!r}"
